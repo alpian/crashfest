@@ -207,8 +207,9 @@ class GameScene extends Phaser.Scene {
     checkWallDamage(car) {
         const now = this.time.now;
         if (now - car.wallHitTime < 250) return;
-        const nearWall = car.x < WALL + 2 || car.x > W - WALL - 2 ||
-                         car.y < WALL + 2 || car.y > H - WALL - 2;
+        const b = car.body;
+        const nearWall = b.left   <= WALL     + 1 || b.right  >= W - WALL - 1 ||
+                         b.top    <= WALL     + 1 || b.bottom >= H - WALL - 1;
         if (!nearWall) return;
         car.wallHitTime = now;
         car.wallStun    = now + 280;
