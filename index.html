@@ -147,6 +147,7 @@ class GameScene extends Phaser.Scene {
         car.aiAngle   = isPlayer ? 0 : Phaser.Math.Between(0, 360);
         car.baseTint     = color;
         car.wallHitTime  = 0;
+        car.wallStun     = 0;
         car.flashPending = false;
 
         car.crackSprite = this.add.image(x, y, 'cracks1').setAlpha(0).setDepth(6);
@@ -210,6 +211,7 @@ class GameScene extends Phaser.Scene {
                          car.y < WALL + 2 || car.y > H - WALL - 2;
         if (!nearWall) return;
         car.wallHitTime = now;
+        car.wallStun    = now + 280;
         const dmg = Math.floor(car.body.speed / 35);
         if (dmg < 1) return;
         car.hp = Math.max(0, car.hp - dmg);
@@ -307,6 +309,8 @@ class GameScene extends Phaser.Scene {
         const k = this.keys, dt = delta / 1000;
         if (k.LEFT.isDown  || k.A.isDown) this.player.angle -= 185 * dt;
         if (k.RIGHT.isDown || k.D.isDown) this.player.angle += 185 * dt;
+        // Don't override velocity while the wall-bounce is playing out
+        if (this.time.now < this.player.wallStun) return;
         if (k.UP.isDown    || k.W.isDown)
             this.physics.velocityFromAngle(this.player.angle, this.player.topSpeed, this.player.body.velocity);
         else if (k.DOWN.isDown || k.S.isDown)
@@ -332,7 +336,8 @@ class GameScene extends Phaser.Scene {
         }
         const diff = Phaser.Math.Angle.ShortestBetween(car.angle, car.aiAngle);
         car.angle += Phaser.Math.Clamp(diff, -165 * delta/1000, 165 * delta/1000);
-        this.physics.velocityFromAngle(car.angle, car.topSpeed, car.body.velocity);
+        if (this.time.now >= car.wallStun)
+            this.physics.velocityFromAngle(car.angle, car.topSpeed, car.body.velocity);
     }
 
     updateJet(delta) {
