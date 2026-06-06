@@ -290,9 +290,13 @@ class GameScene extends Phaser.Scene {
     }
 
     update(time, delta) {
-        if (!this.gameOver) this.controlPlayer(delta);
+        // Phase 1: detect wall contacts and stamp stuns BEFORE any velocity commands
         this.cars.getChildren().forEach(c => {
             if (c.alive) this.checkWallDamage(c);
+        });
+        // Phase 2: drive commands (stuns are now current for this frame)
+        if (!this.gameOver) this.controlPlayer(delta);
+        this.cars.getChildren().forEach(c => {
             if (!c.isPlayer && c.alive && !this.gameOver) this.driveAI(c, delta);
         });
         this.updateJet(delta);
