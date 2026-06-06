@@ -46,7 +46,7 @@ class GameScene extends Phaser.Scene {
         fGfx.lineStyle(2, 0xffffff, 0.25);
         fGfx.strokeRect(WALL, WALL, W - WALL*2, H - WALL*2);
 
-        this.physics.world.setBounds(-50, -50, W + 100, H + 100);
+        this.physics.world.setBounds(WALL, WALL, W - WALL * 2, H - WALL * 2);
 
         // ── Crack overlay textures (generated once per session) ───────────────
         const genCracks = (key, count, maxLen) => {
@@ -107,17 +107,8 @@ class GameScene extends Phaser.Scene {
 
         this.physics.add.collider(this.cars, this.cars, this.onCollide, null, this);
 
-        // ── Static fence physics walls ────────────────────────────────────────
-        [
-            [W/2,       WALL/2,   W,    WALL],
-            [W/2,       H-WALL/2, W,    WALL],
-            [WALL/2,    H/2,      WALL, H   ],
-            [W-WALL/2,  H/2,      WALL, H   ],
-        ].forEach(([x, y, w, h]) => {
-            const wall = this.add.rectangle(x, y, w, h).setVisible(false);
-            this.physics.add.existing(wall, true);
-            this.physics.add.collider(this.cars, wall, this.onWallHit, null, this);
-        });
+        // Wall damage is handled in update() via manual proximity check —
+        // physics.add.existing on a plain Rectangle is unreliable for static bodies.
 
         // ── Jet ───────────────────────────────────────────────────────────────
         this.spawnJet();
@@ -143,6 +134,7 @@ class GameScene extends Phaser.Scene {
     addCar(x, y, color, isPlayer) {
         const car = this.physics.add.image(x, y, 'car');
         car.setTint(color);
+        car.setCollideWorldBounds(true);
         car.setBounce(0.72);
         car.setDrag(220);
         car.setDepth(5);
@@ -211,16 +203,18 @@ class GameScene extends Phaser.Scene {
         this.checkEnd();
     }
 
-    onWallHit(car) {
-        // Cooldown prevents the callback from firing every frame while a car hugs a wall
+    checkWallDamage(car) {
         const now = this.time.now;
         if (now - car.wallHitTime < 250) return;
+        const nearWall = car.x < WALL + 2 || car.x > W - WALL - 2 ||
+                         car.y < WALL + 2 || car.y > H - WALL - 2;
+        if (!nearWall) return;
         car.wallHitTime = now;
         const dmg = Math.floor(car.body.speed / 35);
         if (dmg < 1) return;
         car.hp = Math.max(0, car.hp - dmg);
         this.flashCar(car);
-        this.cameras.main.shake(50 + dmg*4, 0.003);
+        this.cameras.main.shake(50 + dmg * 4, 0.003);
         if (car.hp <= 0 && car.alive) this.killCar(car);
         this.checkEnd();
     }
@@ -295,6 +289,7 @@ class GameScene extends Phaser.Scene {
     update(time, delta) {
         if (!this.gameOver) this.controlPlayer(delta);
         this.cars.getChildren().forEach(c => {
+            if (c.alive) this.checkWallDamage(c);
             if (!c.isPlayer && c.alive && !this.gameOver) this.driveAI(c, delta);
         });
         this.updateJet(delta);
