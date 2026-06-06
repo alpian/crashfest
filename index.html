@@ -94,7 +94,6 @@ class GameScene extends Phaser.Scene {
         ].map(([x, y, w, h]) => {
             const wall = this.add.rectangle(x, y, w, h).setVisible(false);
             this.physics.add.existing(wall, true);
-            wall.refreshBody();
             return wall;
         });
 
