@@ -55,15 +55,15 @@ class GameScene extends Phaser.Scene {
             for (let i = 0; i < count; i++) {
                 const cx = Phaser.Math.Between(8, 42);
                 const cy = Phaser.Math.Between(8, 24);
-                const ang = Phaser.Math.FloatBetween(0, Math.PI * 2);
+                const ang = Math.random() * Math.PI * 2;
                 const len = Phaser.Math.Between(5, maxLen);
                 const ex = cx + Math.cos(ang) * len;
                 const ey = cy + Math.sin(ang) * len;
-                g.lineBetween(cx, cy, ex, ey);
-                const ba = ang + Phaser.Math.FloatBetween(-1.2, 1.2);
+                g.beginPath(); g.moveTo(cx, cy); g.lineTo(ex, ey); g.strokePath();
+                const ba = ang + (Math.random() * 2.4 - 1.2);
                 const mx = cx + Math.cos(ang) * len * 0.5;
                 const my = cy + Math.sin(ang) * len * 0.5;
-                g.lineBetween(mx, my, mx + Math.cos(ba)*len*0.5, my + Math.sin(ba)*len*0.5);
+                g.beginPath(); g.moveTo(mx, my); g.lineTo(mx + Math.cos(ba)*len*0.5, my + Math.sin(ba)*len*0.5); g.strokePath();
             }
             g.generateTexture(key, 50, 32);
             g.destroy();
@@ -153,7 +153,9 @@ class GameScene extends Phaser.Scene {
         car.alive     = true;
         car.aiTimer   = 0;
         car.aiAngle   = isPlayer ? 0 : Phaser.Math.Between(0, 360);
-        car.baseTint  = color;
+        car.baseTint     = color;
+        car.wallHitTime  = 0;
+        car.flashPending = false;
 
         car.crackSprite = this.add.image(x, y, 'cracks1').setAlpha(0).setDepth(6);
 
@@ -210,6 +212,10 @@ class GameScene extends Phaser.Scene {
     }
 
     onWallHit(car) {
+        // Cooldown prevents the callback from firing every frame while a car hugs a wall
+        const now = this.time.now;
+        if (now - car.wallHitTime < 250) return;
+        car.wallHitTime = now;
         const dmg = Math.floor(car.body.speed / 35);
         if (dmg < 1) return;
         car.hp = Math.max(0, car.hp - dmg);
@@ -220,8 +226,13 @@ class GameScene extends Phaser.Scene {
     }
 
     flashCar(car) {
+        if (car.flashPending) return;
+        car.flashPending = true;
         car.setTintFill(0xffffff);
-        this.time.delayedCall(80, () => { if (car.active) car.setTint(car.baseTint); });
+        this.time.delayedCall(80, () => {
+            if (car.active) car.setTint(car.baseTint);
+            car.flashPending = false;
+        });
     }
 
     killCar(car) {
