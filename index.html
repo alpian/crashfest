@@ -6,14 +6,7 @@
     <title>CrashFest</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            background: #111;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-            overflow: hidden;
-        }
+        body { background: #111; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; }
     </style>
 </head>
 <body>
@@ -25,21 +18,19 @@ class GameScene extends Phaser.Scene {
     constructor() { super('Game'); }
 
     create() {
-        // ── Arena ─────────────────────────────────────────────────────────────
-        this.add.rectangle(W / 2, H / 2, W, H, 0x5c3d1e);
-
-        // Tyre-mark circles for floor texture
+        // ── Arena floor ───────────────────────────────────────────────────────
+        this.add.rectangle(W/2, H/2, W, H, 0x5c3d1e);
         const floor = this.add.graphics();
         floor.lineStyle(2, 0x3d2810, 0.5);
         for (let i = 0; i < 14; i++) {
             floor.strokeCircle(
-                Phaser.Math.Between(WALL + 30, W - WALL - 30),
-                Phaser.Math.Between(WALL + 30, H - WALL - 30),
+                Phaser.Math.Between(WALL+30, W-WALL-30),
+                Phaser.Math.Between(WALL+30, H-WALL-30),
                 Phaser.Math.Between(18, 55)
             );
         }
 
-        // Checkerboard fence walls (yellow / dark, like bumper-car barriers)
+        // ── Checkerboard fence ────────────────────────────────────────────────
         const fGfx = this.add.graphics().setDepth(2);
         const [CA, CB, BS] = [0xffcc00, 0x222222, WALL];
         for (let x = 0; x < W; x += BS) {
@@ -52,73 +43,101 @@ class GameScene extends Phaser.Scene {
             fGfx.fillStyle(c ? CA : CB); fGfx.fillRect(0, y, WALL, BS);
             fGfx.fillStyle(c ? CB : CA); fGfx.fillRect(W - WALL, y, WALL, BS);
         }
-        // Inner highlight so the play area edge is crisp
         fGfx.lineStyle(2, 0xffffff, 0.25);
-        fGfx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+        fGfx.strokeRect(WALL, WALL, W - WALL*2, H - WALL*2);
 
-        // Safety-net world bounds (outside the static walls, only catches tunnelers)
         this.physics.world.setBounds(-50, -50, W + 100, H + 100);
 
-        // ── Car texture (white base, tinted per car) ──────────────────────────
+        // ── Crack overlay textures (generated once per session) ───────────────
+        const genCracks = (key, count, maxLen) => {
+            const g = this.make.graphics({ add: false });
+            g.lineStyle(1.5, 0x111111, 0.85);
+            for (let i = 0; i < count; i++) {
+                const cx = Phaser.Math.Between(8, 42);
+                const cy = Phaser.Math.Between(8, 24);
+                const ang = Phaser.Math.FloatBetween(0, Math.PI * 2);
+                const len = Phaser.Math.Between(5, maxLen);
+                const ex = cx + Math.cos(ang) * len;
+                const ey = cy + Math.sin(ang) * len;
+                g.lineBetween(cx, cy, ex, ey);
+                const ba = ang + Phaser.Math.FloatBetween(-1.2, 1.2);
+                const mx = cx + Math.cos(ang) * len * 0.5;
+                const my = cy + Math.sin(ang) * len * 0.5;
+                g.lineBetween(mx, my, mx + Math.cos(ba)*len*0.5, my + Math.sin(ba)*len*0.5);
+            }
+            g.generateTexture(key, 50, 32);
+            g.destroy();
+        };
+        genCracks('cracks1', 2, 10);
+        genCracks('cracks2', 4, 16);
+        genCracks('cracks3', 7, 24);
+
+        // ── Car texture ───────────────────────────────────────────────────────
         const g = this.make.graphics({ add: false });
         g.fillStyle(0xffffff);
-        g.fillRoundedRect(1, 6, 46, 20, 3);       // body
+        g.fillRoundedRect(1, 6, 46, 20, 3);
         g.fillStyle(0xdddddd);
-        g.fillTriangle(41, 8, 49, 16, 41, 24);    // nose
+        g.fillTriangle(41, 8, 49, 16, 41, 24);
         g.fillStyle(0x555555);
-        g.fillRect(5, 8, 10, 5);                  // windscreen detail
+        g.fillRect(5, 8, 10, 5);
         g.fillRect(5, 19, 10, 5);
         g.generateTexture('car', 50, 32);
         g.destroy();
 
-        // ── Spawn cars ────────────────────────────────────────────────────────
-        this.cars = this.physics.add.group();
-        this.player = this.addCar(130, H / 2, 0x00ee88, true);
+        // ── Jet texture ───────────────────────────────────────────────────────
+        const jg = this.make.graphics({ add: false });
+        jg.fillStyle(0xaaccff);
+        jg.fillTriangle(0, 8, 36, 0, 36, 16);   // fuselage pointing right
+        jg.fillStyle(0x8888ff, 0.9);
+        jg.fillTriangle(8, 0, 24, 8, 8, 16);     // swept wing
+        jg.fillStyle(0xff8800);
+        jg.fillRect(0, 7, 7, 2);                  // exhaust glow
+        jg.generateTexture('jet', 36, 16);
+        jg.destroy();
 
+        // ── Cars ──────────────────────────────────────────────────────────────
+        this.cars = this.physics.add.group();
+        this.player = this.addCar(130, H/2, 0x00ee88, true);
         [
-            { x: W - 130, y: H / 2,  color: 0xff3333 },
-            { x: W / 2,   y: 80,     color: 0xff9900 },
-            { x: W / 2,   y: H - 80, color: 0x4499ff },
-            { x: W - 130, y: 130,    color: 0xdd44ff },
+            { x: W-130, y: H/2,  color: 0xff3333 },
+            { x: W/2,   y: 80,   color: 0xff9900 },
+            { x: W/2,   y: H-80, color: 0x4499ff },
+            { x: W-130, y: 130,  color: 0xdd44ff },
         ].forEach(d => this.addCar(d.x, d.y, d.color, false));
 
         this.physics.add.collider(this.cars, this.cars, this.onCollide, null, this);
 
-        // ── Static fence walls ────────────────────────────────────────────────
-        // Four invisible rectangles that match the visual fence positions
-        this.fenceWalls = [
-            [W / 2,        WALL / 2,      W,    WALL],   // top
-            [W / 2,        H - WALL / 2,  W,    WALL],   // bottom
-            [WALL / 2,     H / 2,         WALL, H   ],   // left
-            [W - WALL / 2, H / 2,         WALL, H   ],   // right
-        ].map(([x, y, w, h]) => {
+        // ── Static fence physics walls ────────────────────────────────────────
+        [
+            [W/2,       WALL/2,   W,    WALL],
+            [W/2,       H-WALL/2, W,    WALL],
+            [WALL/2,    H/2,      WALL, H   ],
+            [W-WALL/2,  H/2,      WALL, H   ],
+        ].forEach(([x, y, w, h]) => {
             const wall = this.add.rectangle(x, y, w, h).setVisible(false);
             this.physics.add.existing(wall, true);
-            return wall;
+            this.physics.add.collider(this.cars, wall, this.onWallHit, null, this);
         });
 
-        this.fenceWalls.forEach(w => {
-            this.physics.add.collider(this.cars, w, this.onWallHit, null, this);
-        });
+        // ── Jet ───────────────────────────────────────────────────────────────
+        this.spawnJet();
 
         // ── Input ─────────────────────────────────────────────────────────────
         this.keys = this.input.keyboard.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D');
 
         // ── HUD ───────────────────────────────────────────────────────────────
         this.hpGfx = this.add.graphics().setDepth(8);
-
         const ts = { fontFamily: 'Impact, Arial Black, sans-serif', stroke: '#000', strokeThickness: 4 };
-        this.add.text(W / 2, 8, 'CRASHFEST', { ...ts, fontSize: '22px', fill: '#ffdd00' })
-            .setOrigin(0.5, 0).setDepth(9);
+        this.add.text(W/2, 8, 'CRASHFEST', { ...ts, fontSize: '22px', fill: '#ffdd00' }).setOrigin(0.5, 0).setDepth(9);
         this.scoreTxt = this.add.text(12, 10, 'Score: 0', { ...ts, fontSize: '16px', fill: '#fff' }).setDepth(9);
-        this.hpTxt = this.add.text(W - 12, 10, 'HP: 100', { ...ts, fontSize: '16px', fill: '#00ee88' })
-            .setOrigin(1, 0).setDepth(9);
-        this.add.text(W / 2, H - 12, 'WASD / Arrow Keys  ·  ram enemies to deal damage', {
+        this.hpTxt = this.add.text(W-12, 10, 'HP: 100', { ...ts, fontSize: '16px', fill: '#00ee88' }).setOrigin(1, 0).setDepth(9);
+        this.add.text(W/2, H-12, 'WASD / Arrow Keys  ·  dodge the jet!', {
             fontFamily: 'Arial', fontSize: '13px', fill: '#aaa'
         }).setOrigin(0.5, 1).setDepth(9);
 
         this.score = 0;
         this.gameOver = false;
+        this.jetTrailTimer = 0;
     }
 
     addCar(x, y, color, isPlayer) {
@@ -134,23 +153,48 @@ class GameScene extends Phaser.Scene {
         car.alive     = true;
         car.aiTimer   = 0;
         car.aiAngle   = isPlayer ? 0 : Phaser.Math.Between(0, 360);
+        car.baseTint  = color;
+
+        car.crackSprite = this.add.image(x, y, 'cracks1').setAlpha(0).setDepth(6);
 
         this.cars.add(car);
         return car;
     }
 
+    spawnJet() {
+        const inset = WALL + 18;
+        this.jet = this.physics.add.image(inset, inset, 'jet');
+        this.jet.setDepth(7);
+        this.jet.setDrag(0);
+        this.jet.setBounce(0);
+
+        this.jetSpeed = 460;
+        this.jetWaypoints = [
+            { x: W - inset, y: inset     },   // top-right
+            { x: W - inset, y: H - inset },   // bottom-right
+            { x: inset,     y: H - inset },   // bottom-left
+            { x: inset,     y: inset     },   // top-left
+        ];
+        this.jetWpIdx = 0;
+
+        this.physics.add.overlap(this.cars, this.jet, (car) => {
+            if (!car.alive) return;
+            this.killCar(car);
+            this.checkEnd();
+        }, null, this);
+    }
+
     onCollide(a, b) {
         const dvx = a.body.velocity.x - b.body.velocity.x;
         const dvy = a.body.velocity.y - b.body.velocity.y;
-        const impact = Math.sqrt(dvx * dvx + dvy * dvy);
+        const impact = Math.sqrt(dvx*dvx + dvy*dvy);
         const dmg = Math.floor(impact / 22);
         if (dmg < 1) return;
 
         a.hp = Math.max(0, a.hp - dmg);
         b.hp = Math.max(0, b.hp - dmg);
 
-        // Camera shake scales with hit force
-        this.cameras.main.shake(80 + dmg * 6, 0.004 + dmg * 0.001);
+        this.cameras.main.shake(80 + dmg*6, 0.004 + dmg*0.001);
 
         if (a.isPlayer || b.isPlayer) {
             this.score += dmg * 2;
@@ -158,28 +202,33 @@ class GameScene extends Phaser.Scene {
         }
 
         [a, b].forEach(c => {
-            this.tweens.add({ targets: c, alpha: 0.15, duration: 80, yoyo: true });
+            this.flashCar(c);
             if (c.hp <= 0 && c.alive) this.killCar(c);
         });
 
         this.checkEnd();
     }
 
-    onWallHit(car, wall) {
-        const dmg = Math.floor(car.body.speed / 55);
+    onWallHit(car) {
+        const dmg = Math.floor(car.body.speed / 35);
         if (dmg < 1) return;
         car.hp = Math.max(0, car.hp - dmg);
-        this.tweens.add({ targets: car, alpha: 0.15, duration: 80, yoyo: true });
-        this.cameras.main.shake(50 + dmg * 4, 0.003);
+        this.flashCar(car);
+        this.cameras.main.shake(50 + dmg*4, 0.003);
         if (car.hp <= 0 && car.alive) this.killCar(car);
         this.checkEnd();
+    }
+
+    flashCar(car) {
+        car.setTintFill(0xffffff);
+        this.time.delayedCall(80, () => { if (car.active) car.setTint(car.baseTint); });
     }
 
     killCar(car) {
         car.alive = false;
         car.body.setEnable(false);
+        if (car.crackSprite) car.crackSprite.setVisible(false);
 
-        // Spark burst
         for (let i = 0; i < 10; i++) {
             const s = this.add.rectangle(
                 car.x + Phaser.Math.Between(-20, 20),
@@ -213,34 +262,33 @@ class GameScene extends Phaser.Scene {
             this.time.delayedCall(700, () => this.endScreen('WRECKED!', '#ff4444'));
         } else if (living.length <= 1) {
             this.gameOver = true;
+            // Win bonus: base 1000 + 5 per remaining HP
+            this.score += 1000 + this.player.hp * 5;
+            this.scoreTxt.setText('Score: ' + this.score);
             this.time.delayedCall(700, () => this.endScreen('YOU WIN!', '#00ee88'));
         }
     }
 
     endScreen(msg, col) {
-        this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.65).setDepth(20);
+        this.add.rectangle(W/2, H/2, W, H, 0x000000, 0.65).setDepth(20);
         const ts = { fontFamily: 'Impact, Arial Black, sans-serif', stroke: '#000', strokeThickness: 6 };
-        this.add.text(W / 2, H / 2 - 55, msg, { ...ts, fontSize: '80px', fill: col })
-            .setOrigin(0.5).setDepth(21);
-        this.add.text(W / 2, H / 2 + 20, 'Score: ' + this.score, { ...ts, fontSize: '38px', fill: '#fff' })
-            .setOrigin(0.5).setDepth(21);
-        this.add.text(W / 2, H / 2 + 80, 'Press SPACE or tap to play again', {
+        this.add.text(W/2, H/2-55, msg, { ...ts, fontSize: '80px', fill: col }).setOrigin(0.5).setDepth(21);
+        this.add.text(W/2, H/2+20, 'Score: ' + this.score, { ...ts, fontSize: '38px', fill: '#fff' }).setOrigin(0.5).setDepth(21);
+        this.add.text(W/2, H/2+80, 'Press SPACE or tap to play again', {
             fontFamily: 'Arial', fontSize: '20px', fill: '#ccc'
         }).setOrigin(0.5).setDepth(21);
-
         this.input.once('pointerdown', () => this.scene.restart());
         this.input.keyboard.once('keydown-SPACE', () => this.scene.restart());
     }
 
     update(time, delta) {
         if (!this.gameOver) this.controlPlayer(delta);
-
         this.cars.getChildren().forEach(c => {
             if (!c.isPlayer && c.alive && !this.gameOver) this.driveAI(c, delta);
         });
-
+        this.updateJet(delta);
+        this.updateCrackSprites();
         this.drawHpBars();
-
         if (this.player.alive) {
             const pct = this.player.hp / 100;
             this.hpTxt.setText('HP: ' + this.player.hp);
@@ -265,7 +313,6 @@ class GameScene extends Phaser.Scene {
             car.aiTimer = 0;
             const living = this.cars.getChildren().filter(c => c !== car && c.alive);
             if (car.hp > 35 && living.length > 0 && Math.random() < 0.75) {
-                // Chase: prefer player, occasionally pick another car
                 const tgt = (Math.random() < 0.6 && this.player.alive)
                     ? this.player
                     : Phaser.Utils.Array.GetRandom(living);
@@ -274,14 +321,54 @@ class GameScene extends Phaser.Scene {
                         + Phaser.Math.Between(-25, 25);
                 }
             } else {
-                // Roam / flee
                 car.aiAngle = Phaser.Math.Between(0, 360);
             }
         }
-
         const diff = Phaser.Math.Angle.ShortestBetween(car.angle, car.aiAngle);
-        car.angle += Phaser.Math.Clamp(diff, -165 * delta / 1000, 165 * delta / 1000);
+        car.angle += Phaser.Math.Clamp(diff, -165 * delta/1000, 165 * delta/1000);
         this.physics.velocityFromAngle(car.angle, car.topSpeed, car.body.velocity);
+    }
+
+    updateJet(delta) {
+        const wp = this.jetWaypoints[this.jetWpIdx];
+        const dx = wp.x - this.jet.x;
+        const dy = wp.y - this.jet.y;
+
+        if (Math.sqrt(dx*dx + dy*dy) < 20)
+            this.jetWpIdx = (this.jetWpIdx + 1) % this.jetWaypoints.length;
+
+        const angle = Phaser.Math.RadToDeg(Math.atan2(dy, dx));
+        this.jet.setAngle(angle);
+        this.physics.velocityFromAngle(angle, this.jetSpeed, this.jet.body.velocity);
+
+        // Flame trail
+        this.jetTrailTimer += delta;
+        if (this.jetTrailTimer > 45) {
+            this.jetTrailTimer = 0;
+            const rad = Phaser.Math.DegToRad(angle);
+            const spark = this.add.rectangle(
+                this.jet.x - Math.cos(rad) * 18,
+                this.jet.y - Math.sin(rad) * 18,
+                8, 4,
+                Phaser.Utils.Array.GetRandom([0xff8800, 0xffcc00, 0xff4400])
+            ).setDepth(4);
+            this.tweens.add({
+                targets: spark, alpha: 0, scaleX: 2, scaleY: 0.3, duration: 200,
+                onComplete: () => spark.destroy()
+            });
+        }
+    }
+
+    updateCrackSprites() {
+        this.cars.getChildren().forEach(car => {
+            if (!car.alive || !car.crackSprite) return;
+            car.crackSprite.setPosition(car.x, car.y).setAngle(car.angle);
+            const pct = car.hp / 100;
+            if      (pct > 0.70) car.crackSprite.setAlpha(0);
+            else if (pct > 0.40) car.crackSprite.setTexture('cracks1').setAlpha(0.80);
+            else if (pct > 0.15) car.crackSprite.setTexture('cracks2').setAlpha(0.92);
+            else                 car.crackSprite.setTexture('cracks3').setAlpha(1.0);
+        });
     }
 
     drawHpBars() {
@@ -291,27 +378,20 @@ class GameScene extends Phaser.Scene {
             const pct = Math.max(0, car.hp / 100);
             const bx = car.x - 22, by = car.y - 26;
             this.hpGfx.fillStyle(0x111111, 0.85);
-            this.hpGfx.fillRect(bx - 1, by - 1, 46, 9);
+            this.hpGfx.fillRect(bx-1, by-1, 46, 9);
             this.hpGfx.fillStyle(pct > 0.5 ? 0x22ee55 : pct > 0.25 ? 0xffaa00 : 0xff3300, 1);
-            this.hpGfx.fillRect(bx, by, Math.max(2, 44 * pct), 7);
+            this.hpGfx.fillRect(bx, by, Math.max(2, 44*pct), 7);
         });
     }
 }
 
 const config = {
     type: Phaser.AUTO,
-    width: W,
-    height: H,
+    width: W, height: H,
     backgroundColor: '#1a1a2e',
-    physics: {
-        default: 'arcade',
-        arcade: { gravity: { y: 0 }, debug: false }
-    },
+    physics: { default: 'arcade', arcade: { gravity: { y: 0 }, debug: false } },
     scene: [GameScene],
-    scale: {
-        mode: Phaser.Scale.FIT,
-        autoCenter: Phaser.Scale.CENTER_BOTH
-    }
+    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
 
 new Phaser.Game(config);
